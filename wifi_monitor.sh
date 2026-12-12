@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
+# Switch a wireless interface between monitor and managed mode.
 set -euo pipefail
-INTERFACE="${1:-wlx503eaaac7bc7}"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
+
+usage() {
+    cat <<EOF
+Usage: $0 [INTERFACE] [CHANNEL] [enable|disable]
+INTERFACE defaults to \$WIFI_IFACE or the first wireless interface; CHANNEL to 6.
+EOF
+}
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then usage; exit 0; fi
+
+INTERFACE=$(resolve_wifi_iface "${1:-}")
 CHANNEL="${2:-6}"
 ACTION="${3:-enable}"
-usage() { echo "Usage: $0 [INTERFACE] [CHANNEL] [enable|disable]"; }
-if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then usage; exit 0; fi
-[[ $EUID -eq 0 ]] || { echo 'Run as root' >&2; exit 1; }
-ip link show "$INTERFACE" >/dev/null 2>&1 || { echo "Interface not found: $INTERFACE" >&2; exit 1; }
+require_root
+require_iface "$INTERFACE"
 case "$ACTION" in
     enable)
-        [[ "$CHANNEL" =~ ^[0-9]+$ ]] || { echo 'Channel must be a positive integer' >&2; exit 2; }
+        is_pos_int "$CHANNEL" || die "$EX_USAGE" 'Channel must be a positive integer'
         ip link set "$INTERFACE" down
         iw dev "$INTERFACE" set type monitor
         ip link set "$INTERFACE" up
@@ -20,6 +31,6 @@ case "$ACTION" in
         iw dev "$INTERFACE" set type managed
         ip link set "$INTERFACE" up
         ;;
-    *) usage >&2; exit 2 ;;
+    *) usage >&2; exit "$EX_USAGE" ;;
 esac
 iw dev "$INTERFACE" info
